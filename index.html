@@ -1,0 +1,376 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Elexoft — Build &amp; Flow Board</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Kalam:wght@400;700&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  :root{ --grid-dot:#d4d4d8; }
+  html,body{margin:0;height:100%;overflow:hidden;font-family:'Inter',ui-sans-serif,system-ui,sans-serif;background:#f4f4f5;}
+  #viewport{position:fixed;inset:0;overflow:hidden;cursor:grab;
+    background-color:#f4f4f5;
+    background-image:radial-gradient(var(--grid-dot) 1.4px, transparent 1.4px);
+    background-size:26px 26px;
+  }
+  #viewport.grabbing{cursor:grabbing;}
+  #canvas{position:absolute;top:0;left:0;transform-origin:0 0;will-change:transform;}
+  .node{position:absolute;box-sizing:border-box;}
+  .card{background:#fff;border-radius:12px;box-shadow:0 1px 2px rgba(0,0,0,.04), 0 8px 20px -8px rgba(0,0,0,.10);
+    border:1px solid #e4e4e7;height:100%;display:flex;flex-direction:column;padding:12px 14px;transition:box-shadow .15s, transform .15s;}
+  .node:hover .card{box-shadow:0 2px 6px rgba(0,0,0,.06), 0 14px 28px -10px rgba(0,0,0,.16);transform:translateY(-1px);}
+  .accent{border-left-width:4px;}
+  .dashed .card{border-style:dashed;box-shadow:none;background:#fafafa;}
+  .badge{display:inline-flex;align-items:center;gap:4px;font-family:'JetBrains Mono',monospace;font-size:10px;font-weight:600;letter-spacing:.03em;padding:2px 7px;border-radius:999px;border:1px solid;width:fit-content;}
+  .ttl{font-weight:700;font-size:13.5px;color:#18181b;margin-top:7px;line-height:1.25;}
+  .desc{font-size:11.5px;color:#71717a;margin-top:4px;line-height:1.4;flex:1;}
+  .frame{position:absolute;border:1.5px dashed #d4d4d8;border-radius:18px;background:rgba(255,255,255,.35);pointer-events:none;}
+  .frame-label{position:absolute;font-family:'JetBrains Mono',monospace;font-size:11px;font-weight:600;letter-spacing:.14em;color:#a1a1aa;text-transform:uppercase;pointer-events:none;}
+  .sticky{position:absolute;background:#fef3c7;border:1px solid #fde68a;border-radius:3px;padding:14px 14px 10px;
+    box-shadow:0 6px 16px -4px rgba(0,0,0,.18), 0 2px 4px rgba(0,0,0,.08);font-family:'Kalam',cursive;color:#78350f;
+    font-size:13.5px;line-height:1.35;transition:box-shadow .15s;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;}
+  .sticky:hover{box-shadow:0 10px 22px -4px rgba(0,0,0,.24), 0 3px 6px rgba(0,0,0,.1);z-index:50;}
+  .sticky.dragging{cursor:grabbing;z-index:100;opacity:.85;box-shadow:0 16px 34px -6px rgba(0,0,0,.3);transition:none;}
+  .sticky::before{content:'';position:absolute;top:-7px;left:50%;transform:translateX(-50%);width:14px;height:14px;border-radius:50%;
+    background:radial-gradient(circle at 35% 30%, #fca5a5, #dc2626 70%);box-shadow:0 2px 3px rgba(0,0,0,.3);}
+  .pintag{font-family:'JetBrains Mono',monospace;font-size:9px;font-weight:700;letter-spacing:.08em;color:#b45309;display:block;margin-bottom:5px;text-transform:uppercase;}
+  svg#edges{position:absolute;top:0;left:0;overflow:visible;pointer-events:none;}
+  .toolbar{position:fixed;top:16px;left:16px;right:16px;display:flex;align-items:center;justify-content:space-between;z-index:40;pointer-events:none;}
+  .toolbar > *{pointer-events:auto;}
+  .brandbar{background:#fff;border:1px solid #e4e4e7;border-radius:12px;box-shadow:0 4px 14px -4px rgba(0,0,0,.12);padding:8px 14px 8px 8px;display:flex;align-items:center;gap:10px;}
+  .mark{height:34px;padding:5px 9px;border-radius:8px;background:#000;display:flex;align-items:center;justify-content:center;flex-shrink:0;}
+  .mark img{height:100%;width:auto;display:block;object-fit:contain;}
+  .btn{font-size:12.5px;font-weight:600;padding:7px 12px;border-radius:8px;border:1px solid #e4e4e7;background:#fff;color:#3f3f46;cursor:pointer;box-shadow:0 1px 2px rgba(0,0,0,.04);}
+  .btn:hover{background:#fafafa;border-color:#d4d4d8;}
+  .btn.dark{background:#18181b;color:#fff;border-color:#18181b;}
+  .btn.dark:hover{background:#27272a;}
+  .zoompill{position:fixed;bottom:18px;right:18px;z-index:40;background:#fff;border:1px solid #e4e4e7;border-radius:999px;box-shadow:0 4px 14px -4px rgba(0,0,0,.15);display:flex;align-items:center;gap:2px;padding:4px;}
+  .zbtn{width:30px;height:30px;border-radius:999px;border:none;background:transparent;color:#3f3f46;font-size:15px;font-weight:600;cursor:pointer;display:flex;align-items:center;justify-content:center;}
+  .zbtn:hover{background:#f4f4f5;}
+  .zpct{font-family:'JetBrains Mono',monospace;font-size:11px;color:#71717a;width:40px;text-align:center;}
+  .legend{position:fixed;bottom:18px;left:18px;z-index:40;background:#fff;border:1px solid #e4e4e7;border-radius:12px;box-shadow:0 4px 14px -4px rgba(0,0,0,.15);
+    padding:12px 16px;font-size:11.5px;color:#3f3f46;max-width:230px;}
+  .legend h5{margin:0 0 8px;font-family:'JetBrains Mono',monospace;font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:#a1a1aa;font-weight:700;}
+  .legend .row{display:flex;align-items:center;gap:8px;margin-bottom:5px;}
+  .legend .sw{width:11px;height:11px;border-radius:3px;flex-shrink:0;}
+  .legend .ln{width:16px;height:2px;flex-shrink:0;}
+  .badgehead{position:absolute;top:16px;left:50%;transform:translateX(-50%);z-index:40;background:#18181b;color:#f4f4f5;
+    font-family:'JetBrains Mono',monospace;font-size:11px;padding:6px 14px;border-radius:999px;letter-spacing:.05em;box-shadow:0 4px 14px -4px rgba(0,0,0,.3);}
+</style>
+</head>
+<body>
+
+<div class="badgehead">scroll / pinch to zoom · drag to pan</div>
+
+<div class="toolbar">
+  <div class="brandbar">
+    <div class="mark"><img src="https://nuuubqbictyiszctawni.supabase.co/storage/v1/object/public/media/sections/1780639519814-logo-1-.png" alt="Elexoft logo"></div>
+    <div>
+      <div style="font-size:12.5px;font-weight:700;color:#18181b;">Elexoft — Build &amp; Flow Board</div>
+      <div style="font-size:10.5px;color:#a1a1aa;font-family:'JetBrains Mono',monospace;">multi-tenant shopify automation platform</div>
+    </div>
+  </div>
+  <button class="btn dark" onclick="fitView()">Reset View</button>
+</div>
+
+<div id="viewport">
+  <div id="canvas">
+    <svg id="edges"></svg>
+    <div id="frames"></div>
+    <div id="nodes"></div>
+    <div id="stickies"></div>
+  </div>
+</div>
+
+<div class="zoompill">
+  <button class="zbtn" onclick="zoomStep(0.85)">–</button>
+  <div class="zpct" id="zpct">100%</div>
+  <button class="zbtn" onclick="zoomStep(1/0.85)">+</button>
+</div>
+
+<div class="legend">
+  <h5>Legend</h5>
+  <div class="row"><span class="ln" style="background:#6366f1;"></span> Core flow step</div>
+  <div class="row"><span class="ln" style="background:#f59e0b;border-top:2px dashed #f59e0b;height:0;"></span> Decision point</div>
+  <div class="row"><span class="ln" style="background:#0ea5e9;"></span> → Amazon FBA path</div>
+  <div class="row"><span class="ln" style="background:#f59e0b;"></span> → Supplier (CJ) path</div>
+  <div class="row"><span class="ln" style="background:#f43f5e;"></span> → Split order path</div>
+  <div class="row"><span class="ln" style="background:#10b981;border-top:2px dashed #10b981;height:0;"></span> AI · human-approved</div>
+  <div class="row"><span class="sw" style="background:#fef3c7;border:1px solid #fde68a;"></span> Key consideration</div>
+</div>
+
+<script>
+/* ================= CONFIG ================= */
+const CANVAS_W = 3650, CANVAS_H = 2340;
+const COLORS = { indigo:'#6366f1', neutral:'#a1a1aa', sky:'#0ea5e9', amber:'#f59e0b', rose:'#f43f5e', emerald:'#10b981', slate:'#94a3b8' };
+
+/* ================= FRAMES ================= */
+const FRAMES = [
+  {x:20,  y:50,  w:3420, h:250, label:'Build Roadmap · Phase 0–10 + Testing', lx:40, ly:64},
+  {x:2540,y:330, w:980,  h:280, label:'Release Timeline', lx:2560, ly:344},
+  {x:740, y:560, w:1500, h:1660,label:'Operational Flow — Merchant · Product · Order', lx:760, ly:574},
+];
+
+/* ================= ROADMAP NODES ================= */
+const GROUP = {
+  foundation:{a:'#71717a',b:'bg-zinc-100 text-zinc-700 border-zinc-300'},
+  platform:{a:'#3b82f6',b:'bg-blue-50 text-blue-700 border-blue-200'},
+  product:{a:'#8b5cf6',b:'bg-violet-50 text-violet-700 border-violet-200'},
+  fulfillment:{a:'#f59e0b',b:'bg-amber-50 text-amber-700 border-amber-200'},
+  ai:{a:'#10b981',b:'bg-emerald-50 text-emerald-700 border-emerald-200'},
+  growth:{a:'#f43f5e',b:'bg-rose-50 text-rose-700 border-rose-200'},
+  testing:{a:'#52525b',b:'bg-zinc-100 text-zinc-600 border-zinc-300'},
+};
+function phaseNode(id,x,g,badge,title,desc){
+  return {id, type:'phase', x, y:110, w:250, h:132, accent:GROUP[g].a, badgeCls:GROUP[g].b, badge, title, desc};
+}
+const ROADMAP = [
+  phaseNode('p0', 60,  'foundation','Phase 0','Setup &amp; Foundation','Partner account, test store, base architecture, hosting &amp; CI/CD.'),
+  phaseNode('p1', 340, 'platform','Phase 1','Multi-Store System','Store login, isolated sessions, per-tenant data, billing.'),
+  phaseNode('p2', 620, 'product','Phase 2','Product Research (CJ)','Fetch, clean &amp; score CJdropshipping products for review.'),
+  phaseNode('p3', 900, 'product','Phase 3','Product Import','Create products in Shopify — images, variants, supplier tags.'),
+  phaseNode('p4', 1180,'fulfillment','Phase 4','Order &amp; Notification','Webhook intake, verification, background processing.'),
+  phaseNode('p5', 1460,'fulfillment','Phase 5','CJ Fulfillment','Send orders to supplier, sync tracking, status screen.'),
+  phaseNode('p6', 1740,'fulfillment','Phase 6','Amazon FBA','Amazon approval, account link, stock check, split handling.'),
+  phaseNode('p7', 2020,'ai','Phase 7','AI Marketing Assistant','Draft descriptions, ads &amp; posts. Merchant review required.'),
+  phaseNode('p8', 2300,'ai','Phase 8','AI Support Assistant','Order-aware reply suggestions. Merchant approves &amp; sends.'),
+  phaseNode('p9', 2580,'growth','Phase 9','Inventory &amp; Reporting','Unified stock view. Performance &amp; order reports.'),
+  phaseNode('p10',2860,'growth','Phase 10','Extra Suppliers &amp; Trends','AliExpress, AutoDS, trend data from Google/TikTok.'),
+  phaseNode('tst',3140,'testing','Testing','Testing &amp; Review','Full integration testing, fixes, Shopify review submission.'),
+];
+
+/* ================= RELEASE NODES ================= */
+const RELEASE = [
+  {id:'starter', type:'release', x:2580,y:380,w:270,h:120, accent:'#22c55e', badgeCls:'bg-green-50 text-green-700 border-green-200', badge:'Release 1', title:'Starter Version', desc:'Shopify + CJdropshipping only — no Amazon, no AI.'},
+  {id:'complete', type:'release', x:2880,y:380,w:270,h:120, accent:'#3b82f6', badgeCls:'bg-blue-50 text-blue-700 border-blue-200', badge:'Release 2', title:'Complete Version', desc:'Starter + Amazon fulfillment + both AI assistants.'},
+  {id:'full', type:'release', x:3180,y:380,w:270,h:120, accent:'#8b5cf6', badgeCls:'bg-violet-50 text-violet-700 border-violet-200', badge:'Release 3', title:'Full Version', desc:'Everything in the original plan, fully built out.'},
+];
+
+/* ================= OPERATIONAL FLOW NODES ================= */
+const FLOW = [
+  {id:'f1', type:'flow', x:1470,y:610, w:280,h:120, accent:COLORS.indigo, badgeCls:'bg-indigo-50 text-indigo-700 border-indigo-200', badge:'Step 1', title:'Install &amp; Connect Store', desc:'Merchant approves permissions; Shopify issues a secure token; an isolated store record is created.'},
+  {id:'f2', type:'flow', x:1470,y:800, w:280,h:120, accent:COLORS.indigo, badgeCls:'bg-indigo-50 text-indigo-700 border-indigo-200', badge:'Step 2', title:'Discover &amp; Score Products', desc:'Price, cost, margin, demand, competition &amp; trend signals combine into a score. Nothing auto-imports.'},
+  {id:'f3', type:'flow', x:1470,y:990, w:280,h:120, accent:COLORS.indigo, badgeCls:'bg-indigo-50 text-indigo-700 border-indigo-200', badge:'Step 3', title:'Import Product to Shopify', desc:'Title, images, variants &amp; price created live. Supplier cost/shipping saved &amp; tagged behind the scenes.'},
+  {id:'f4', type:'flow', x:1470,y:1180,w:280,h:120, accent:COLORS.indigo, badgeCls:'bg-indigo-50 text-indigo-700 border-indigo-200', badge:'Step 4', title:'Customer Places Order', desc:'Shopify fires a webhook the instant an order lands; picked up by background processing.'},
+  {id:'f5', type:'decision', x:1470,y:1370,w:280,h:110, accent:COLORS.amber, badgeCls:'bg-amber-50 text-amber-700 border-amber-300', badge:'Decision', title:'Amazon Stock Available?', desc:'Every order is checked against Amazon FBA inventory before it is routed.'},
+  {id:'bra', type:'branch', x:1060,y:1570,w:250,h:120, accent:COLORS.sky, badgeCls:'bg-sky-50 text-sky-700 border-sky-200', badge:'Path A', title:'Amazon FBA Fulfillment', desc:'In stock at Amazon → picked, packed &amp; shipped from an Amazon warehouse.'},
+  {id:'brs', type:'branch', x:1470,y:1570,w:260,h:120, accent:COLORS.amber, badgeCls:'bg-amber-50 text-amber-700 border-amber-200', badge:'Path B', title:'Supplier Fulfillment (CJ)', desc:'Not in Amazon stock → sent to CJdropshipping to prepare &amp; ship directly.'},
+  {id:'brx', type:'branch', x:1900,y:1570,w:250,h:120, accent:COLORS.rose, badgeCls:'bg-rose-50 text-rose-700 border-rose-200', badge:'Path C', title:'Split Order', desc:'Order mixes both → split across Amazon + supplier, tracked as one order to the customer.'},
+  {id:'f6', type:'flow', x:1470,y:1770,w:280,h:120, accent:COLORS.indigo, badgeCls:'bg-indigo-50 text-indigo-700 border-indigo-200', badge:'Step 6', title:'Tracking &amp; Status Sync', desc:'Shipping updates flow back in and are reflected into the merchant\'s Shopify store.'},
+  {id:'f7', type:'flow', x:1460,y:1970,w:300,h:130, accent:'#18181b', badgeCls:'bg-zinc-900 text-white border-zinc-900', badge:'Step 7', title:'Reporting &amp; Analytics', desc:'Product performance, fulfillment source, order stage &amp; stock — all in one dashboard.'},
+  {id:'aim', type:'ai', x:1900,y:990, w:260,h:110, accent:COLORS.emerald, badgeCls:'bg-emerald-50 text-emerald-700 border-emerald-200', badge:'AI · Parallel', title:'AI Marketing Assistant', desc:'Drafts descriptions, ad copy &amp; social posts for the imported product.'},
+  {id:'aim2', type:'terminal', x:1900,y:1160,w:260,h:100, accent:'#a1a1aa', badgeCls:'bg-zinc-100 text-zinc-600 border-zinc-300', badge:'Human Gate', title:'Merchant Approves Content', desc:'Never published automatically — always reviewed first.'},
+  {id:'ais', type:'ai', x:1900,y:1770,w:260,h:110, accent:COLORS.emerald, badgeCls:'bg-emerald-50 text-emerald-700 border-emerald-200', badge:'AI · Parallel', title:'AI Support Assistant', desc:'Suggests replies grounded in real order &amp; shipping data.'},
+  {id:'ais2', type:'terminal', x:1900,y:1940,w:260,h:100, accent:'#a1a1aa', badgeCls:'bg-zinc-100 text-zinc-600 border-zinc-300', badge:'Human Gate', title:'Merchant Approves Reply', desc:'Reviewed &amp; edited if needed, then sent — never automatic.'},
+];
+
+const ALL_NODES = [...ROADMAP, ...RELEASE, ...FLOW];
+
+/* ================= EDGES ================= */
+function chain(ids, color){ const e=[]; for(let i=0;i<ids.length-1;i++) e.push({from:ids[i],fs:'right',to:ids[i+1],ts:'left',color}); return e; }
+const EDGES = [
+  ...chain(['p0','p1','p2','p3','p4','p5','p6','p7','p8','p9','p10','tst'], 'neutral'),
+  {from:'tst',fs:'bottom',to:'starter',ts:'top',color:'slate',dashed:true},
+  {from:'starter',fs:'right',to:'complete',ts:'left',color:'slate'},
+  {from:'complete',fs:'right',to:'full',ts:'left',color:'slate'},
+  {from:'f1',fs:'bottom',to:'f2',ts:'top',color:'indigo'},
+  {from:'f2',fs:'bottom',to:'f3',ts:'top',color:'indigo'},
+  {from:'f3',fs:'bottom',to:'f4',ts:'top',color:'indigo'},
+  {from:'f4',fs:'bottom',to:'f5',ts:'top',color:'indigo'},
+  {from:'f5',fs:'bottom',to:'bra',ts:'top',color:'sky'},
+  {from:'f5',fs:'bottom',to:'brs',ts:'top',color:'amber'},
+  {from:'f5',fs:'bottom',to:'brx',ts:'top',color:'rose'},
+  {from:'bra',fs:'bottom',to:'f6',ts:'top',color:'sky'},
+  {from:'brs',fs:'bottom',to:'f6',ts:'top',color:'amber'},
+  {from:'brx',fs:'bottom',to:'f6',ts:'top',color:'rose'},
+  {from:'f6',fs:'bottom',to:'f7',ts:'top',color:'indigo'},
+  {from:'f3',fs:'right',to:'aim',ts:'left',color:'emerald',dashed:true},
+  {from:'aim',fs:'bottom',to:'aim2',ts:'top',color:'emerald',dashed:true},
+  {from:'aim2',fs:'bottom',to:'f7',ts:'right',color:'emerald',dashed:true},
+  {from:'f6',fs:'right',to:'ais',ts:'left',color:'emerald',dashed:true},
+  {from:'ais',fs:'bottom',to:'ais2',ts:'top',color:'emerald',dashed:true},
+  {from:'ais2',fs:'bottom',to:'f7',ts:'right',color:'emerald',dashed:true},
+];
+
+/* ================= STICKY NOTES ================= */
+const STICKIES = [
+  {x:730,y:1540,w:220,h:150,rot:-3,tag:'Risk',t:'Amazon FBA depends on Amazon’s approval, which isn’t guaranteed and isn’t fully in our control. Launch with supplier fulfillment first.'},
+  {x:710,y:1710,w:220,h:150,rot:2,tag:'Scope note',t:'Amazon fulfillment only helps merchants who already hold stock in Amazon warehouses — not pure dropshippers.'},
+  {x:2900,y:250,w:230,h:150,rot:-2,tag:'Access risk',t:'AliExpress &amp; AutoDS don’t offer easy public access like CJ. May need extra time or a paid data source.'},
+  {x:2170,y:1440,w:210,h:150,rot:3,tag:'Design rule',t:'Every order must be able to split across two fulfillment sources — plan this in from day one.'},
+  {x:1110,y:1200,w:210,h:150,rot:-2,tag:'Reliability',t:'The order pipeline must avoid duplicate or missed orders. Small in size, critical for reliability.'},
+  {x:1930,y:2070,w:230,h:150,rot:2,tag:'Dependency',t:'AI support quality depends entirely on accurate, up-to-date order &amp; inventory data.'},
+  {x:2440,y:475,w:230,h:160,rot:-3,tag:'Recommendation',t:'Launch the Starter Version first — gather feedback while Amazon + extra suppliers are still being built.'},
+];
+
+/* ================= RENDER ================= */
+const canvas = document.getElementById('canvas');
+canvas.style.width = CANVAS_W+'px';
+canvas.style.height = CANVAS_H+'px';
+
+const framesEl = document.getElementById('frames');
+FRAMES.forEach(f=>{
+  const d = document.createElement('div');
+  d.className='frame';
+  d.style.cssText = `left:${f.x}px;top:${f.y}px;width:${f.w}px;height:${f.h}px;`;
+  framesEl.appendChild(d);
+  const l = document.createElement('div');
+  l.className='frame-label';
+  l.style.cssText = `left:${f.lx}px;top:${f.ly}px;`;
+  l.textContent = f.label;
+  framesEl.appendChild(l);
+});
+
+const nodesEl = document.getElementById('nodes');
+const NODEMAP = {};
+ALL_NODES.forEach(n=>{ NODEMAP[n.id]=n; });
+ALL_NODES.forEach(n=>{
+  const d = document.createElement('div');
+  d.className = 'node' + (n.type==='terminal' ? ' dashed' : '');
+  d.style.cssText = `left:${n.x}px;top:${n.y}px;width:${n.w}px;height:${n.h}px;`;
+  const dashStyle = n.type==='decision' ? `border-style:dashed;border-color:${n.accent};` : `border-left-color:${n.accent};`;
+  d.innerHTML = `
+    <div class="card accent" style="${dashStyle}">
+      <span class="badge ${n.badgeCls}">${n.badge}</span>
+      <div class="ttl">${n.title}</div>
+      <div class="desc">${n.desc}</div>
+    </div>`;
+  nodesEl.appendChild(d);
+});
+
+const stickiesEl = document.getElementById('stickies');
+STICKIES.forEach(s=>{
+  const d = document.createElement('div');
+  d.className='sticky';
+  d.style.cssText = `left:${s.x}px;top:${s.y}px;width:${s.w}px;height:${s.h}px;transform:rotate(${s.rot}deg);`;
+  d.innerHTML = `<span class="pintag">${s.tag}</span>${s.t}`;
+  makeStickyDraggable(d, s);
+  stickiesEl.appendChild(d);
+});
+
+function makeStickyDraggable(el, s){
+  el.addEventListener('pointerdown', (e)=>{
+    e.stopPropagation();
+    el.setPointerCapture(e.pointerId);
+    el.classList.add('dragging');
+    const startX = e.clientX, startY = e.clientY;
+    const origX = s.x, origY = s.y;
+    function move(ev){
+      const dx = (ev.clientX-startX)/scale, dy = (ev.clientY-startY)/scale;
+      s.x = origX+dx; s.y = origY+dy;
+      el.style.left = s.x+'px'; el.style.top = s.y+'px';
+    }
+    function up(ev){
+      el.classList.remove('dragging');
+      el.removeEventListener('pointermove', move);
+      el.removeEventListener('pointerup', up);
+      el.removeEventListener('pointercancel', up);
+    }
+    el.addEventListener('pointermove', move);
+    el.addEventListener('pointerup', up);
+    el.addEventListener('pointercancel', up);
+  });
+}
+
+/* ---- edges (svg) ---- */
+const svg = document.getElementById('edges');
+svg.setAttribute('width', CANVAS_W);
+svg.setAttribute('height', CANVAS_H);
+svg.setAttribute('viewBox', `0 0 ${CANVAS_W} ${CANVAS_H}`);
+let defs = `<defs>`;
+Object.keys(COLORS).forEach(k=>{
+  defs += `<marker id="arrow-${k}" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+    <path d="M0,0 L10,5 L0,10 z" fill="${COLORS[k]}"/></marker>`;
+});
+defs += `</defs>`;
+svg.innerHTML = defs;
+
+function anchor(id, side){
+  const n = NODEMAP[id];
+  switch(side){
+    case 'top': return [n.x+n.w/2, n.y];
+    case 'bottom': return [n.x+n.w/2, n.y+n.h];
+    case 'left': return [n.x, n.y+n.h/2];
+    case 'right': return [n.x+n.w, n.y+n.h/2];
+  }
+}
+function path(p1, s1, p2, s2){
+  const vertical = (s1==='top'||s1==='bottom');
+  if(vertical){
+    const dy = (p2[1]-p1[1])/1.8;
+    return `M${p1[0]},${p1[1]} C${p1[0]},${p1[1]+dy} ${p2[0]},${p2[1]-dy} ${p2[0]},${p2[1]}`;
+  } else {
+    const dx = (p2[0]-p1[0])/1.8;
+    return `M${p1[0]},${p1[1]} C${p1[0]+dx},${p1[1]} ${p2[0]-dx},${p2[1]} ${p2[0]},${p2[1]}`;
+  }
+}
+EDGES.forEach(e=>{
+  const p1 = anchor(e.from, e.fs), p2 = anchor(e.to, e.ts);
+  const d = path(p1, e.fs, p2, e.ts);
+  const pathEl = document.createElementNS('http://www.w3.org/2000/svg','path');
+  pathEl.setAttribute('d', d);
+  pathEl.setAttribute('fill','none');
+  pathEl.setAttribute('stroke', COLORS[e.color]);
+  pathEl.setAttribute('stroke-width', 2);
+  if(e.dashed) pathEl.setAttribute('stroke-dasharray','6 5');
+  pathEl.setAttribute('marker-end', `url(#arrow-${e.color})`);
+  pathEl.setAttribute('opacity', e.color==='neutral' ? .55 : .85);
+  svg.appendChild(pathEl);
+});
+
+/* ================= PAN / ZOOM ================= */
+const viewport = document.getElementById('viewport');
+let scale=1, tx=0, ty=0, MIN=0.18, MAX=1.6;
+let panning=false, lastX=0, lastY=0;
+
+function apply(){
+  canvas.style.transform = `translate(${tx}px,${ty}px) scale(${scale})`;
+  document.getElementById('zpct').textContent = Math.round(scale*100)+'%';
+}
+function fitView(){
+  const vw = viewport.clientWidth, vh = viewport.clientHeight;
+  scale = Math.min(vw/CANVAS_W, vh/CANVAS_H) * 0.95;
+  tx = (vw - CANVAS_W*scale)/2;
+  ty = (vh - CANVAS_H*scale)/2;
+  apply();
+}
+function zoomAt(clientX, clientY, factor){
+  const rect = viewport.getBoundingClientRect();
+  const mx = clientX-rect.left, my = clientY-rect.top;
+  const newScale = Math.min(MAX, Math.max(MIN, scale*factor));
+  const cx = (mx-tx)/scale, cy = (my-ty)/scale;
+  tx = mx - cx*newScale; ty = my - cy*newScale;
+  scale = newScale;
+  apply();
+}
+function zoomStep(factor){ zoomAt(viewport.clientWidth/2, viewport.clientHeight/2, factor); }
+
+viewport.addEventListener('wheel', (e)=>{
+  e.preventDefault();
+  const factor = Math.pow(1.0015, -e.deltaY);
+  zoomAt(e.clientX, e.clientY, factor);
+}, {passive:false});
+
+viewport.addEventListener('pointerdown', (e)=>{
+  panning = true; lastX=e.clientX; lastY=e.clientY;
+  viewport.classList.add('grabbing');
+  viewport.setPointerCapture(e.pointerId);
+});
+viewport.addEventListener('pointermove', (e)=>{
+  if(!panning) return;
+  tx += (e.clientX-lastX); ty += (e.clientY-lastY);
+  lastX=e.clientX; lastY=e.clientY;
+  apply();
+});
+['pointerup','pointercancel','pointerleave'].forEach(ev=>{
+  viewport.addEventListener(ev, ()=>{ panning=false; viewport.classList.remove('grabbing'); });
+});
+
+window.addEventListener('resize', fitView);
+fitView();
+</script>
+</body>
+</html>
